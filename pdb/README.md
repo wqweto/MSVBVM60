@@ -13,16 +13,16 @@ Paths are relative to [bin](../bin/README.md).
 
 | PDB | Generated from | Method |
 |---|---|---|
-| 6.0.8176-RTM | `6.0.8268-SP1/MSVBVM60.dbg` | **ported** from another build |
+| 6.0.8176-RTM | `6.0.8268-SP1/MSVBVM60.dbg` | **ported** from build 6.0.8268-SP1 |
 | 6.0.8268-SP1 | `6.0.8268-SP1/MSVBVM60.dbg` | converted |
-| 6.0.8495-SP3 | `6.0.8877-SP4/MSVBVM60.dbg` | **ported** from another build |
+| 6.0.8495-SP3 | `6.0.8877-SP4/MSVBVM60.dbg` | **ported** from build 6.0.8877-SP4 |
 | 6.0.8877-SP4 | `6.0.8877-SP4/MSVBVM60.dbg` | converted |
 | 6.0.8964-SP5 | `6.0.8964-SP5/MSVBVM60.dbg` | converted |
 | 6.0.9690-Win2000-FR | `6.0.9690-Win2000-FR/MSVBVM60.dbg` | converted |
 | 6.0.9782-SP6 | `6.0.9782-SP6/msvbvm60.dbg`, plus 64 names from `6.0.9782-SP6/MSVBVM60.pdb` | converted |
 | 6.0.9802-WinXP-SP3 | `6.0.9802-WinXP-SP3/MSVBVM60.pdb` (there is no `.dbg`) | converted |
-| 6.0.9815-Win8.1 | the same two files as 6.0.9782-SP6 | **ported** from another build |
-| 6.0.9848-Win10 | the same two files as 6.0.9782-SP6 | **ported** from another build |
+| 6.0.9815-Win8.1 | the same two files as 6.0.9782-SP6 | **ported** from build 6.0.9782-SP6 |
+| 6.0.9848-Win10 | the same two files as 6.0.9782-SP6 | **ported** from build 6.0.9782-SP6 |
 
 With all ten PDBs, dbghelp 10.0.26100 finds a symbol at the exact address of each of the 635 functions that the DLL exports.
 

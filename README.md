@@ -1,0 +1,114 @@
+# MSVBVM60 symbols
+
+Debug symbols for `MSVBVM60.DLL`, the Visual Basic 6.0 runtime, that work in current debuggers. With them, a call stack that passes through the runtime shows function names instead of bare addresses, and for most builds line numbers too.
+
+Microsoft's own symbols for this DLL are in formats from the 1990s that current versions of dbghelp misread: with most of these files, every function name comes out wrong. For the builds in Windows 8.1, 10 and 11 we found no official symbols at all. This repository has:
+
+| Folder | Contents |
+|---|---|
+| [bin](bin/README.md) | Ten original builds of the DLL, from the first release to Windows 11, with the official symbols where they exist |
+| [pdb](pdb/README.md) | Symbols for all ten builds that work in current debuggers |
+| [src](src) | The two Python scripts that generated `pdb` from `bin` |
+
+The symbols do not include types, parameters or local variables, and there is no source code.
+
+## Using the symbols
+
+### 1. Find which build you have
+
+`MSVBVM60.DLL` is a 32-bit DLL, so 64-bit Windows keeps it in `SysWOW64`. In PowerShell:
+
+```powershell
+(Get-Item C:\Windows\SysWOW64\msvbvm60.dll).VersionInfo.FileVersion
+```
+
+`6.00.9848` means the folder `pdb\6.0.9848-Win10`. On 32-bit Windows, look in `System32`. If your program loads its own copy of the DLL, check that copy.
+
+**Use only the folder of your exact build.** dbghelp also loads the symbols of a different build, gives nothing more than a warning that the timestamp is wrong, and then shows wrong names. Sometimes different files have the same version number. To be sure, compare the SHA-256 with the [list in bin](bin/README.md#sha-256-of-the-dlls):
+
+```powershell
+Get-FileHash C:\Windows\SysWOW64\msvbvm60.dll
+```
+
+### 2. Give the folder to the debugger
+
+The examples assume that the repository is in `C:\msvbvm60-symbols`.
+
+**WinDbg.** Put the folder before the symbol server, then reload:
+
+```
+.sympath C:\msvbvm60-symbols\pdb\6.0.9848-Win10;srv*
+.reload /f msvbvm60.dll
+```
+
+To check that it worked:
+
+```
+0:000> ln msvbvm60!rtcMsgBox
+    MSVBVM60!rtcMsgBox (_rtcMsgBox@20)
+```
+
+**Your own program that calls dbghelp.** Pass the folder as the `UserSearchPath` parameter of `SymInitialize`.
+
+## Using the scripts
+
+You need the scripts only to generate the files again or to add another build.
+
+They require Python 3, with no additional packages; Python 3.10 was used for testing. If `py --version` does not work, install Python from [python.org](https://www.python.org/downloads/windows/). Run the commands below in PowerShell from the root of the repository.
+
+| Script | When to use it |
+|---|---|
+| `dbg2pdb.py` | You have the official `.dbg` file for the build |
+| `port_symbols.py` | You have only the DLL, and a similar build that has a `.dbg` file |
+
+The output folder must already exist. The examples below write to a folder named `out`, so create it first:
+
+```powershell
+mkdir out
+```
+
+Neither script overwrites existing files unless you add `--force`. The examples use the same output file names, so add it from the second one on.
+
+### dbg2pdb.py: convert official symbols
+
+```powershell
+py src\dbg2pdb.py bin\6.0.8964-SP5\MSVBVM60.dbg -o out\MSVBVM60.pdb --dbg out\MSVBVM60.dbg
+```
+
+| Option | Meaning |
+|---|---|
+| `-o FILE` | The PDB to write |
+| `--dbg FILE` | Also write the small `.dbg` file that leads the debugger from the DLL to the new PDB |
+| `--pdb FILE` | Add the names from the official PDB that goes with the `.dbg` file |
+| `--dll FILE` | The DLL; required when the input is an official PDB instead of a `.dbg` file |
+
+The official PDB of 6.0.9802 is the one case here of a build without a `.dbg` file:
+
+```powershell
+py src\dbg2pdb.py bin\6.0.9802-WinXP-SP3\MSVBVM60.pdb --dll bin\6.0.9802-WinXP-SP3\MSVBVM60.DLL -o out\MSVBVM60.pdb --dbg out\MSVBVM60.dbg
+```
+
+### port_symbols.py: move symbols to another build
+
+Give it the DLL and `.dbg` file of a build that has symbols, then the DLL of the build that has none. For example, for a DLL that is not in this repository:
+
+```powershell
+py src\port_symbols.py bin\6.0.9782-SP6\MSVBVM60.DLL bin\6.0.9782-SP6\msvbvm60.dbg C:\Windows\SysWOW64\msvbvm60.dll -o out
+```
+
+This takes about 20 seconds and writes `MSVBVM60.dbg` and `MSVBVM60.pdb` in the folder `out`. Choose the source build with the closest version number: the closer the two builds are, the more of the code matches.
+
+| Option | Meaning |
+|---|---|
+| `-o FOLDER` | Where to write the files; without it they go next to the target DLL |
+| `--pdb FILE` | Add the names from the official PDB of the source build |
+| `--check` | Write nothing; hide half of the exported functions and report how many of them the script finds correctly |
+| `--verbose N` | List the first N differences between the two builds |
+
+The last line of `--check` is the one to look at. This is the result for 6.0.9848, where the script placed no function wrongly:
+
+```
+check on the 317 exports not used as starting points: 247 correct, 0 wrong, 70 not reached
+```
+
+"Not reached" is normal: the script had too little to go on without the hidden functions.

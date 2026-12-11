@@ -19,7 +19,13 @@ DLL to the new PDB. The PDB gets a signature of its own then, which keeps it
 apart from the original PDB the symbol server may have. (A PDB 2.0 input is
 what the DLL itself points to, so there the signature stays.)
 
-usage: dbg2pdb.py input.dbg [-o output.pdb] [--dbg output.dbg] [--pdb old.pdb] [--force]
+With --dll the functions with a standard stack frame get FPO records as well.
+Microsoft's files have these for the other functions only, and then dbghelp
+does not trust ebp but searches the stack for anything that looks like a
+return address, so it lists calls which are long over or loses the rest of
+the call stack.
+
+usage: dbg2pdb.py input.dbg [--dll input.dll] [-o output.pdb] [--dbg output.dbg] [--pdb old.pdb] [--force]
        dbg2pdb.py input.pdb --dll input.dll -o output.pdb [--dbg output.dbg] [--force]
 """
 import argparse
@@ -44,6 +50,9 @@ DEBUG_TYPE_FPO = 3
 DEBUG_TYPE_MISC = 4
 DEBUG_TYPE_OMAP_TO_SRC = 7
 DEBUG_TYPE_OMAP_FROM_SRC = 8
+FRAME_NONFPO = 3
+FPO_USE_BP = 0x10
+STANDARD_PROLOG = b"\x55\x8B\xEC"    # push ebp; mov ebp, esp
 JG_MAGIC = b"Microsoft C/C++ program database 2.00"
 
 
@@ -616,6 +625,41 @@ def collect_lines(dbg, orig_sections):
     return result
 
 
+def lay_out_image(dll):
+    """contents of a PE file the way they are in memory, without the relocations"""
+    pe = u32(dll, 0x3C)
+    sectab = pe + 24 + u16(dll, pe + 20)
+    mem = bytearray(u32(dll, pe + 80))
+    for i in range(u16(dll, pe + 6)):
+        s = Section(dll[sectab + i * 40:sectab + i * 40 + 40])
+        n = min(s.rawsize, s.vsize)
+        mem[s.va:s.va + n] = dll[s.rawptr:s.rawptr + n]
+    return bytes(mem)
+
+
+def add_standard_frames(fpo, publics, orig_sections, omap_from, mem):
+    """FPO records plus those of the functions which have none and set up ebp; mem is the final image as it is in memory"""
+    records = [struct.unpack_from("<IIIHBB", fpo, i) for i in range(0, len(fpo), 16)]
+    starts = [r[0] for r in records]
+    keys, values = omap_tables(omap_from)
+    added = []
+    for number, section in enumerate(orig_sections, 1):
+        if not section.chars & IMAGE_SCN_MEM_EXECUTE:
+            continue
+        places = sorted(set(section.va + offset for _, seg, offset, _ in publics if seg == number))
+        for start, end in zip(places, places[1:] + [section.va + section.vsize]):
+            i = bisect.bisect_right(starts, start)
+            if i and start < starts[i - 1] + records[i - 1][1]:
+                continue
+            if i < len(starts):
+                end = min(end, starts[i])
+            rva = omap_lookup(keys, values, start) if keys else start
+            if rva and end > start and mem[rva:rva + 3] == STANDARD_PROLOG:
+                added.append((start, end - start, 0, 0, len(STANDARD_PROLOG), FRAME_NONFPO << 6 | FPO_USE_BP))
+    print("FPO records: %d, added %d for functions with a standard stack frame" % (len(records), len(added)))
+    return b"".join(struct.pack("<IIIHBB", *r) for r in sorted(records + added))
+
+
 def write_pdb(out_path, publics, orig_sections, final_sections, fpo, omap_to, omap_from, signature, age, machine, stamp, size_of_image, lines=()):
     """publics and lines refer to orig_sections; when OMAP tables are given these differ from the sections of the image"""
     has_omap = bool(omap_from) and bool(omap_to)
@@ -681,7 +725,17 @@ def convert(input_path, out_path, old_pdb_path, dll_path=None, new_dbg_path=None
     if new_dbg_path and isinstance(dbg, Dbg):
         signature, age = dbg.stamp, 1
     lines = collect_lines(dbg, orig)
-    size, guid = write_pdb(out_path, publics, orig, dbg.sections, dbg.fpo, dbg.omap_to, dbg.omap_from, signature, age,
+    fpo = dbg.fpo
+    if dll_path:
+        with open(dll_path, "rb") as f:
+            dll = f.read()
+        pe = u32(dll, 0x3C)
+        if (u32(dll, pe + 8), u32(dll, pe + 80)) != (dbg.stamp, dbg.size_of_image):
+            raise ValueError("%s does not belong to %s" % (input_path, dll_path))
+        fpo = add_standard_frames(fpo, publics, orig, dbg.omap_from, lay_out_image(dll))
+    else:
+        print("WARNING: call stacks may be wrong as the DLL is not given (use --dll)")
+    size, guid = write_pdb(out_path, publics, orig, dbg.sections, fpo, dbg.omap_to, dbg.omap_from, signature, age,
                            dbg.machine, dbg.stamp, dbg.size_of_image, lines)
     print("PDB 7.0: %s size=%d publics=%d line numbers=%d in %d source files signature=%08X age=%d guid=%s"
           % (out_path, size, len(publics), sum(len(p[4]) for p in lines), len(set(p[0] for p in lines)), signature, age, guid.hex().upper()))
@@ -697,7 +751,7 @@ def main():
     parser.add_argument("input", help="input .DBG file, or a PDB 2.0 file with OMAP tables")
     parser.add_argument("-o", "--output", help="output .PDB file (default: name from the NB10 record, next to the .DBG)")
     parser.add_argument("--dbg", metavar="OUTPUT", help="also write a small .DBG which links the DLL to the new PDB")
-    parser.add_argument("--dll", help="the DLL a PDB 2.0 input belongs to")
+    parser.add_argument("--dll", help="the DLL the symbols belong to; needed for correct call stacks, required with a PDB 2.0 input")
     parser.add_argument("--pdb", help="companion PDB 2.0 file whose public symbols are merged in")
     parser.add_argument("--force", action="store_true", help="overwrite the output files if they exist")
     args = parser.parse_args()

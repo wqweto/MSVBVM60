@@ -1058,9 +1058,10 @@ def main():
     new_sig, new_age = dst.stamp, 1
     # line numbers are tied to the addresses of the source build, so they follow the new OMAP like the symbols do
     lines = dbg2pdb.collect_lines(dbg, orig)
-    size, guid = dbg2pdb.write_pdb(pdb_path, publics, orig, dst.sections, dbg.fpo,
-                                   b"".join(struct.pack("<2I", k, v) for k, v in zip(*new_to)),
-                                   b"".join(struct.pack("<2I", k, v) for k, v in zip(*new_from)),
+    omap_to = b"".join(struct.pack("<2I", k, v) for k, v in zip(*new_to))
+    omap_from = b"".join(struct.pack("<2I", k, v) for k, v in zip(*new_from))
+    fpo = dbg2pdb.add_standard_frames(dbg.fpo, publics, orig, omap_from, dst.mem)
+    size, guid = dbg2pdb.write_pdb(pdb_path, publics, orig, dst.sections, fpo, omap_to, omap_from,
                                    new_sig, new_age, dst.machine, dst.stamp, dst.size, lines)
     print("PDB 7.0: %s size=%d publics=%d line numbers=%d in %d source files signature=%08X age=%d"
           % (pdb_path, size, len(publics), sum(len(p[4]) for p in lines), len(set(p[0] for p in lines)), new_sig, new_age))

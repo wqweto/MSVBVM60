@@ -8,7 +8,7 @@ Microsoft's own symbols for this DLL are in formats from the 1990s that current 
 |---|---|
 | [bin](bin/README.md) | Ten original builds of the DLL, from the first release to Windows 11, with the official symbols where they exist |
 | [pdb](pdb/README.md) | Symbols for all ten builds that work in current debuggers |
-| [src](src) | The two Python scripts that generated `pdb` from `bin` |
+| [src](src) | The two Python scripts that generated `pdb` from `bin`, and a VB6 module that uses the symbols |
 
 The symbols do not include types, parameters or local variables, and there is no source code.
 
@@ -48,7 +48,9 @@ To check that it worked:
     MSVBVM60!rtcMsgBox (_rtcMsgBox@20)
 ```
 
-**Your own program that calls dbghelp.** Pass the folder as the `UserSearchPath` parameter of `SymInitialize`.
+**Your own VB6 program.** Add [mdCallStack.bas](src/mdCallStack.bas) to the project, compile to native code with "Create Symbolic Debug Info", and copy the `pdb` folder of this repository next to the executable. `GetPdbCallstack` then returns the current call stack as text, with the symbols for the build of the runtime that is loaded.
+
+**Another program that calls dbghelp.** Pass the folder as the `UserSearchPath` parameter of `SymInitialize`.
 
 ## Using the scripts
 
@@ -72,7 +74,7 @@ Neither script overwrites existing files unless you add `--force`. The examples 
 ### dbg2pdb.py: convert official symbols
 
 ```powershell
-py src\dbg2pdb.py bin\6.0.8964-SP5\MSVBVM60.dbg -o out\MSVBVM60.pdb --dbg out\MSVBVM60.dbg
+py src\dbg2pdb.py bin\6.0.8964-SP5\MSVBVM60.dbg --dll bin\6.0.8964-SP5\MSVBVM60.DLL -o out\MSVBVM60.pdb --dbg out\MSVBVM60.dbg
 ```
 
 | Option | Meaning |
@@ -80,7 +82,7 @@ py src\dbg2pdb.py bin\6.0.8964-SP5\MSVBVM60.dbg -o out\MSVBVM60.pdb --dbg out\MS
 | `-o FILE` | The PDB to write |
 | `--dbg FILE` | Also write the small `.dbg` file that leads the debugger from the DLL to the new PDB |
 | `--pdb FILE` | Add the names from the official PDB that goes with the `.dbg` file |
-| `--dll FILE` | The DLL; required when the input is an official PDB instead of a `.dbg` file |
+| `--dll FILE` | The DLL. Without it call stacks come out wrong. Required when the input is an official PDB instead of a `.dbg` file |
 
 The official PDB of 6.0.9802 is the one case here of a build without a `.dbg` file:
 

@@ -1,4 +1,5 @@
 * text=auto
+*.bas text eol=crlf
 
 *.dll binary
 *.dbg binary

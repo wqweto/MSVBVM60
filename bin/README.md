@@ -1,6 +1,6 @@
 # Microsoft files
 
-Original builds of `MSVBVM60.DLL`, the Visual Basic 6.0 runtime, with their official debug info where Microsoft published it. Nothing here has been modified.
+Original builds of `MSVBVM60.DLL`, the Visual Basic 6.0 runtime, with their official debug info where Microsoft published it, and [VBA5.DLL](#vba5-507911-sp3) of Visual Basic 5.0, the source of most names for `VBA6.DLL`. Nothing here has been modified.
 
 **Do not debug with the `.dbg` and `.pdb` files in this folder.** Current versions of dbghelp show wrong function names with them. Use the converted files in [pdb](../pdb/README.md).
 
@@ -16,6 +16,7 @@ Original builds of `MSVBVM60.DLL`, the Visual Basic 6.0 runtime, with their offi
 | [6.0.9802-WinXP-SP3](#609802-winxp-sp3) | April 2008 | Windows XP SP3 | `.pdb` |
 | [6.0.9815-Win8.1](#609815-win81) | March 2009 | Windows 8.1 and 10 | none found |
 | [6.0.9848-Win10](#609848-win10) | April 2020 | Windows 10 and 11 | none found |
+| [VBA5-5.0.7911-SP3](#vba5-507911-sp3) | October 1997 | Visual Basic 5.0 SP3 | `.dbg` |
 
 The `.dbg` files contain function and variable names, line numbers and stack unwinding data. None of the files contains types, parameters or local variables.
 
@@ -92,6 +93,14 @@ The current build.
   - Built into Windows 10 from 21H1 onwards and all versions of Windows 11.
 - **Debug info:** none found.
 
+## VBA5-5.0.7911-SP3
+
+`VBA5.DLL` 5.0.7911 is the engine of the Visual Basic 5.0 IDE, the predecessor of `VBA6.DLL`. It is here only as the source of the names in the [VBA6.DLL symbols](../pdb/README.md#vba6dll).
+
+- **Source of the DLL:** [Vb5_binaries_w_symbols_sp3.zip](https://sandsprite.com/vb-reversing/files/Vb5_binaries_w_symbols_sp3.zip) of Sandsprite. That is not an official source, but the time stamp (`34319B79`), checksum and base address of the DLL match the official `.dbg` file.
+- **Official distribution:** Visual Basic 5.0 SP3.
+- **Debug info:** `VBA5.dbg` from [Vb5sp3ds.exe](http://download.microsoft.com/download/vb50ent/Sample30/1/W9XNT4/EN-US/Vb5sp3ds.exe), Microsoft's self-extracting ZIP file of the debug symbols of VB5 SP3 ([KB Q188588](https://jeffpar.github.io/kbarchive/kb/188/Q188588/)), file `Symbols/dll/VBA5.dbg`. Sandsprite's copy is identical.
+
 ## SHA-256 of the DLLs
 
 | Folder | SHA-256 |
@@ -106,3 +115,4 @@ The current build.
 | 6.0.9802-WinXP-SP3 | `b18870f6f2471b0c3a2dafe28f74d3c4bb3fc4edf333e9f2a0909096c8453aed` |
 | 6.0.9815-Win8.1 | `3b2f5858bc5181506e84f6fa09eb755fb5b5e87f48c838bb125eb01fa13cf17e` |
 | 6.0.9848-Win10 | `898288bd3b21d0e7d5f406df2e0b69a5bbfa4f241baf29a2cdf8a3cf4d4619f2` |
+| VBA5-5.0.7911-SP3 | `27fa25e993965576eacb601ba3347c9178d6ab8d8b9d90c21c15abaa92147f56` |

@@ -6,11 +6,13 @@ Microsoft's own symbols for this DLL are in formats from the 1990s that current 
 
 | Folder | Contents |
 |---|---|
-| [bin](bin/README.md) | Ten original builds of the DLL, from the first release to Windows 11, with the official symbols where they exist |
-| [pdb](pdb/README.md) | Symbols for all ten builds that work in current debuggers |
-| [src](src) | The two Python scripts that generated `pdb` from `bin`, and a VB6 module that uses the symbols |
+| [bin](bin/README.md) | Ten original builds of the DLL, from the first release to Windows 11, with the official symbols where they exist, and `VBA5.DLL` of Visual Basic 5.0 with its symbols |
+| [pdb](pdb/README.md) | Symbols for all ten builds that work in current debuggers, and limited symbols for `VBA6.DLL` of the VB6 IDE |
+| [src](src) | The Python scripts that generated `pdb`, and a VB6 module that uses the symbols |
 
 The symbols do not include types, parameters or local variables, and there is no source code.
+
+For `VBA6.DLL`, the engine of the Visual Basic 6.0 IDE, Microsoft published no function names at all. [pdb\VBA6-6.0.9782-SP6](pdb/README.md#vba6dll) has symbols for the SP6 build: the exported names, about 5,200 internal names taken over from `VBA5.DLL` of Visual Basic 5.0, for which Microsoft did publish symbols, and placeholder names for the other functions, with the same added stack unwinding records as the MSVBVM60 symbols.
 
 ## Using the symbols
 
@@ -62,6 +64,8 @@ They require Python 3, with no additional packages; Python 3.10 was used for tes
 |---|---|
 | `dbg2pdb.py` | You have the official `.dbg` file for the build |
 | `port_symbols.py` | You have only the DLL, and a similar build that has a `.dbg` file |
+| `vba6_pdb.py` | You need symbols for `VBA6.DLL` of the VB6 IDE |
+| `match_functions.py` | You want to see which functions of two DLLs made by different compilers are the same function |
 
 The output folder must already exist. The examples below write to a folder named `out`, so create it first:
 
@@ -114,3 +118,48 @@ check on the 317 exports not used as starting points: 247 correct, 0 wrong, 70 n
 ```
 
 "Not reached" is normal: the script had too little to go on without the hidden functions.
+
+### vba6_pdb.py: symbols for VBA6.DLL
+
+The official `VBA6.dbg` has no names, so `dbg2pdb.py` has nothing to convert. This script takes names from `VBA5.DLL` of Visual Basic 5.0 SP3, using `match_functions.py`, and then uses `dbg2pdb.py` for the rest. Give it the official `VBA6.dbg` and the DLL of the same build, which are not in this repository, and the `VBA5.DLL` and `VBA5.dbg` in `bin`. This takes about 30 seconds:
+
+```powershell
+py src\vba6_pdb.py VBA6.dbg --dll "C:\Program Files (x86)\Microsoft Visual Studio\VB98\VBA6.DLL" -o out --names-from bin\VBA5-5.0.7911-SP3\VBA5.DLL bin\VBA5-5.0.7911-SP3\VBA5.dbg
+```
+
+It writes `VBA6.pdb` and `VBA6.dbg` in the folder `out`.
+
+| Option | Meaning |
+|---|---|
+| `--dll FILE` | The DLL. Required |
+| `-o FOLDER` | Where to write the files. Required |
+| `--names-from DLL DBG` | Name the functions that `match_functions.py` pairs with this DLL and its `.dbg` file. Without it, only the exported functions get real names |
+| `--force` | Overwrite the files if they exist |
+
+### match_functions.py: pair functions across compilers
+
+`port_symbols.py` compares two builds instruction by instruction. That works only when the same compiler made both. `VBA5.DLL` was built with Visual C++ 5.0 and `VBA6.DLL` with Visual C++ 6.0, so almost no instruction is the same even where the source code is. This script compares what the compiler does not change instead:
+
+- the offsets of structure fields and vtable slots the code uses, but not the registers or the stack offsets
+- the constants, the strings and the imported functions
+- `ret N`, the number of basic blocks, instructions and calls
+- which functions it calls and is called from
+
+It starts from the exported functions and spreads over the call graph, taking a pair only when both functions are each other's best candidate by a margin.
+
+```powershell
+py src\match_functions.py bin\VBA5-5.0.7911-SP3\VBA5.DLL bin\VBA5-5.0.7911-SP3\VBA5.dbg "C:\Program Files (x86)\Microsoft Visual Studio\VB98\VBA6.DLL" --check
+```
+
+| Option | Meaning |
+|---|---|
+| `--check` | Hide half of the exported functions and report how many of them the script finds correctly |
+| `-o FILE` | Write the pairs to a text file, one per line: target address, source address, score, how the pair was found, source name |
+
+This is the result of `--check` for `VBA5.DLL` 5.0 SP3 and `VBA6.DLL` 6.0.9782:
+
+```
+check on the 231 exports not used as starting points: 179 correct, 2 folded with another export, 4 wrong, 46 not reached
+```
+
+"Folded" means that Visual C++ 6.0 has merged two identical functions into one, so both names are right for that address.
